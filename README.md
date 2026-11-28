@@ -38,8 +38,5 @@ Clipboard-only routing, real PNG/WebP/JPG conversion, default folders and a drag
 
 The Foundry file browser also offers **Show to players**, **Post to chat**, **Drop action** and **Group Action** below Select File. Group Action uses the upload window's current group selection and the matching rule action on the existing file path, without uploading or copying. Before opening the upload window it uses the configured initial selection. Upload-time naming and conversion are skipped.
 
-## Version 1.14.1 fixes
-
-Show to players opens the selected image locally for the sender and shares it with all players through Foundry's ImagePopout, without posting to chat. Drop action uses the same image display workflow with the configured recipient defaults.
-
-JSON export uses Foundry v14's native download helper, avoiding external blob links in the desktop client. The downloaded `quick-file-upload-settings.json` contains all validated current editor settings, including unsaved changes, for import on another instance. Import and save in each settings menu to restore its fields.
+## Contact
+You can reach me on the Foundry VTT discord server as CePeU (cepeu1): https://discord.gg/foundryvtt
