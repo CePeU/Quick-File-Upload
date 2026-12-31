@@ -10,7 +10,7 @@ export function ValidateActions(moduleSettings, actionSettings = QFU_ACTION_SETT
     || typeof moduleSettings.Users !== "string" || ["all", "playersonly", "observer", "selected", "choose"].includes(moduleSettings.Audience) === false
     || ["none", "chat", "players"].includes(moduleSettings.Display) === false
     || actionSettings === null || typeof actionSettings !== "object" || typeof actionSettings.Macro !== "string"
-    || typeof actionSettings.Before !== "boolean" || ["none", "chat", "image", "journalimage", "journaltext", "choose", "clipboard", "manual"].includes(actionSettings.Function) === false) {
+    || typeof actionSettings.Before !== "boolean" || ["none", "chat", "image", "journalimage", "journaltext", "tile", "scene", "visible", "choose", "clipboard", "manual"].includes(actionSettings.Function) === false) {
     throw new Error(game.i18n.localize("QFU.InvalidAction"));
     // throw new Error(game.i18n.localize("Check the upload action settings."));
   }
@@ -157,6 +157,12 @@ export async function ExecuteBuiltin(uploadFile, savedPath, functionName, module
       // { Identifier: "chat", Name: game.i18n.localize("Chat") },
       { Identifier: "image", Name: game.i18n.localize("QFU.Choice_image") },
       // { Identifier: "image", Name: game.i18n.localize("Show image to players") },
+      { Identifier: "tile", Name: game.i18n.localize("QFU.Choice_tile") },
+      // { Identifier: "tile", Name: game.i18n.localize("Create tile") },
+      { Identifier: "scene", Name: game.i18n.localize("QFU.Choice_scene") },
+      // { Identifier: "scene", Name: game.i18n.localize("Create scene") },
+      { Identifier: "visible", Name: game.i18n.localize("QFU.Choice_visible") },
+      // { Identifier: "visible", Name: game.i18n.localize("Scene (everything visible)") },
       { Identifier: "journalimage", Name: game.i18n.localize("QFU.Choice_journalimage") },
       // { Identifier: "journalimage", Name: game.i18n.localize("Create journal image page") },
       { Identifier: "journaltext", Name: game.i18n.localize("QFU.Choice_journaltext") }
@@ -164,8 +170,29 @@ export async function ExecuteBuiltin(uploadFile, savedPath, functionName, module
     ];
     let dialogTitle = game.i18n.localize("QFU.SelectAction");
     // let dialogTitle = game.i18n.localize("Choose an action for {file}");
-    let chosenActions = await SelectEntries(actionEntries, ["none"], false,
-      dialogTitle.replace("{file}", () => uploadFile.name));
+    // Bind each visible label to its own action ID. Read only the checked
+    // action from the submitted form, independent of other dialog controls.
+    let actionList = document.createElement("div");
+    actionList.className = "qu-action-list";
+    for (let actionEntry of SortEntries(actionEntries, entryData => entryData.Name)) {
+      let actionLabel = document.createElement("label");
+      let actionInput = document.createElement("input");
+      actionInput.type = "radio";
+      actionInput.name = "qfuAction";
+      actionInput.value = actionEntry.Identifier;
+      actionInput.defaultChecked = actionEntry.Identifier === "none";
+      actionLabel.append(actionInput, actionEntry.Name);
+      actionList.append(actionLabel);
+    }
+    let chosenActions = await foundry.applications.api.DialogV2.prompt({
+      window: { title: dialogTitle.replace("{file}", () => uploadFile.name) },
+      content: actionList.outerHTML, rejectClose: false,
+      ok: { callback: (eventData, buttonElement) => {
+        let checkedAction = buttonElement.form.querySelector('input[name="qfuAction"]:checked');
+        if (checkedAction === null) return [];
+        return [checkedAction.value];
+      } }
+    });
     if (chosenActions === null || chosenActions.length === 0) return;
     functionName = chosenActions[0];
   }
@@ -177,6 +204,38 @@ export async function ExecuteBuiltin(uploadFile, savedPath, functionName, module
     || /\.(png|jpe?g|webp|gif|svg|avif|bmp)$/i.test(uploadFile.name);
   if (functionName !== "journaltext" && imageFlag === false) throw new Error(game.i18n.localize("QFU.ImageRequired"));
   // if (functionName !== "journaltext" && imageFlag === false) throw new Error(game.i18n.localize("This action requires an image file."));
+  if (functionName === "tile") {
+    let activeScene = game.scenes.active;
+    if (activeScene == null) return;
+    let tileName = GetDocumentName(uploadFile.name, activeScene.tiles, "Tile");
+    // Center the tile on the active scene even if the GM is viewing another one.
+    let { sceneX, sceneY, sceneWidth, sceneHeight } = activeScene.dimensions;
+    let tileImage = await LoadSavedImage(savedPath);
+    let tileScale = Math.min(1, sceneWidth / tileImage.naturalWidth, sceneHeight / tileImage.naturalHeight);
+    await activeScene.createEmbeddedDocuments("Tile", [{
+      name: tileName, texture: { src: savedPath, anchorX: 0.5, anchorY: 0.5 },
+      x: sceneX + sceneWidth / 2, y: sceneY + sceneHeight / 2,
+      width: Math.max(1, Math.round(tileImage.naturalWidth * tileScale)),
+      height: Math.max(1, Math.round(tileImage.naturalHeight * tileScale))
+    }]);
+    return;
+  }
+  if (functionName === "scene" || functionName === "visible") {
+    let scenePrefix = game.i18n.localize("QFU.SceneName");
+    // let scenePrefix = game.i18n.localize("Scene");
+    let sceneName = GetDocumentName(uploadFile.name, game.scenes, scenePrefix);
+    // The level background does not set the scene dimensions in Foundry v14.
+    let sceneImage = await LoadSavedImage(savedPath);
+    let sceneData = {
+      name: sceneName,
+      width: sceneImage.naturalWidth,
+      height: sceneImage.naturalHeight,
+      levels: [{ _id: foundry.utils.randomID(), name: sceneName, background: { src: savedPath } }]
+    };
+    if (functionName === "visible") sceneData.tokenVision = false;
+    await foundry.documents.Scene.create(sceneData);
+    return;
+  }
   let imageMarkup = `<img src="${EscapeMarkup(savedPath)}" alt="${EscapeMarkup(uploadFile.name)}">`;
   if (functionName === "chat") { await ChatMessage.create({ content: imageMarkup }); return; }
   let journalUuid = moduleSettings.Journal;
@@ -224,4 +283,24 @@ export async function ExecuteBuiltin(uploadFile, savedPath, functionName, module
   if (moduleSettings.Display === "players" && recipientUsers.length > 0) {
     await foundry.documents.collections.Journal.show(createdPage, { users: recipientUsers, force: true });
   }
+}
+
+/* Measure the saved image after any upload-time format conversion. */
+async function LoadSavedImage(savedPath) {
+  let savedImage = new Image();
+  savedImage.src = savedPath;
+  await savedImage.decode();
+  return savedImage;
+}
+
+/* Use the final filename stem or the first available numbered name in this collection. */
+function GetDocumentName(fileName, documentCollection, namePrefix) {
+  let baseName = fileName.replace(/\.[^.]*$/, "").trim();
+  let usedNames = new Set(documentCollection.map(documentEntry => documentEntry.name));
+  if (baseName.length > 0 && usedNames.has(baseName) === false) return baseName;
+  let nextNumber = 1;
+  do {
+    baseName = namePrefix + " " + String(nextNumber++).padStart(2, "0");
+  } while (usedNames.has(baseName) === true);
+  return baseName;
 }

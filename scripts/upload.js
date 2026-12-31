@@ -108,7 +108,12 @@ export class UploadApplication extends ContentApplication {
     let resultsList = CreateElement("ol", "qu-results");
     resultsList.setAttribute("aria-label", game.i18n.localize("QFU.ResultsLabel"));
     // resultsList.setAttribute("aria-label", game.i18n.localize("Upload results"));
-    dropPanel.append(dropButton, CreateElement("strong", "qu-pad-label", padLabel), CreateElement("span", "qu-pad-hint", dropHint), clipboardButton, fileInput, statusElement, resultsList);
+    dropPanel.append(dropButton, CreateElement("strong", "qu-pad-label", padLabel), CreateElement("span", "qu-pad-hint", dropHint), clipboardButton, fileInput);
+    let importLog = CreateElement("details", "qu-log");
+    let logSummary = CreateElement("summary", "", game.i18n.localize("QFU.ImportLog"));
+    // let logSummary = CreateElement("summary", "", game.i18n.localize("Import log"));
+    importLog.append(logSummary, statusElement, resultsList);
+    folderPanel.append(importLog, CreateElement("div", "qu-overview"));
     fileInput.addEventListener("change", () => { this.UploadFiles(Array.from(fileInput.files)); fileInput.value = ""; });
     for (let eventType of ["dragenter", "dragover", "dragleave", "drop"]) {
       dropPanel.addEventListener(eventType, dropEvent => {
@@ -131,7 +136,13 @@ export class UploadApplication extends ContentApplication {
     groupList.setAttribute("aria-label", game.i18n.localize("QFU.GroupList"));
     // groupList.setAttribute("aria-label", game.i18n.localize("Routing groups"));
     for (let groupEntry of moduleSettings.Groups) {
-      let groupButton = CreateButton(groupEntry.Identifier, () => { this.Selected = groupEntry.Identifier; this.UpdateSelection(); });
+      let groupButton = CreateButton(groupEntry.Identifier, () => {
+        // An explicit choice must take precedence over earlier matching groups.
+        this.All = false;
+        toggleInput.checked = false;
+        this.Selected = groupEntry.Identifier;
+        this.UpdateSelection();
+      });
       groupButton.setAttribute("data-identifier", groupEntry.Identifier);
       if (groupEntry.Overview === true) groupButton.style.setProperty("--qu-group-color", groupEntry.Color);
       groupButton.title = groupEntry.Rules.map(ruleEntry => `${ruleEntry.Name} → ${ruleEntry.Path}`).join("\n");
@@ -189,8 +200,9 @@ export class UploadApplication extends ContentApplication {
     let padHeight = ScaleDimension(moduleSettings.Padheight, windowHeight, this.Baseline.Height);
     rootElement.style.gridTemplateColumns = `${leftWidth}px minmax(0, 1fr)`;
     let topHeight = Math.max(headerHeight, Math.min(padHeight, rootElement.clientHeight * .8));
-    rootElement.style.gridTemplateRows = `${Math.min(topHeight, rootElement.clientHeight)}px minmax(0, 1fr)`;
-    rootElement.querySelector(".qu-pad").style.height = "auto";
+    // Reserve room for the overview while letting wrapped pad content increase the row height.
+    rootElement.style.gridTemplateRows = "min-content minmax(100px, 1fr)";
+    rootElement.querySelector(".qu-pad").style.minHeight = Math.max(0, topHeight - 10) + "px";
   }
 
   /* Read browser clipboard items on an explicit click and route one preferred
@@ -244,7 +256,7 @@ export class UploadApplication extends ContentApplication {
     if (this.rendered !== true) return;
     let moduleSettings = this.GetSettings();
     let activeGroups = GetActiveGroups(moduleSettings, this.All, this.Selected);
-    let headerPanel = this.element.querySelector(".qu-folder");
+    let headerPanel = this.element.querySelector(".qu-overview");
     headerPanel.replaceChildren();
     for (let groupEntry of activeGroups) {
       let groupHeading = CreateElement("strong", "qu-overview-group", groupEntry.Identifier);
@@ -271,7 +283,7 @@ export class UploadApplication extends ContentApplication {
       // headerPanel.prepend(CreateElement("strong", "", game.i18n.localize("Select a group before uploading.")));
     }
     this.element.querySelectorAll("[data-identifier]").forEach(buttonElement => {
-      buttonElement.setAttribute("aria-pressed", String(buttonElement.getAttribute("data-identifier") === this.Selected));
+      buttonElement.setAttribute("aria-pressed", String(this.All === false && buttonElement.getAttribute("data-identifier") === this.Selected));
       buttonElement.disabled = this.Busy;
     });
     this.element.querySelector(".qu-toggle input").disabled = this.Busy;

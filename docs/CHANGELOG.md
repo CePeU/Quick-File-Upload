@@ -9,6 +9,20 @@ tags:
 
 [[index|Documentation home]] · [[settings-transfer|Configuration backups]]
 
+## [1.15.2] / 2026-12-31
+### Fixed
+- Both scene actions now set the scene width and height to the saved background image's pixel dimensions.
+
+## [1.15.1] / 2026-12-31
+### Fixed
+- The upload action dialog reads the checked action directly from its labeled radio button.
+- Clicking a group switches off All groups so an earlier matching rule cannot override the selected group.
+
+## [1.15.0] / 2026-12-31
+### Added
+- Create a tile on the active scene or a scene with default settings or token vision disabled from an uploaded image.
+- Review upload results in the collapsible import log below the drop pad. The pad grows to fit wrapped text and the clipboard button.
+
 ## [1.14.1] / 2026-11-07
 ### Fixed
 - Show to players opens the selected image for the sender as well as sharing it with players, without posting to chat. No duplicate local window is opened when the sender is already a recipient, and empty audiences never broadcast.
